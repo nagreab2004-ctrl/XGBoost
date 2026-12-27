@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XGBoost predictor</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Sora,sans-serif;color:#eef4ff;min-height:100vh;padding:32px 16px;
+ background:linear-gradient(120deg,#101b4d,#3b1c70,#0b5566,#101b4d);background-size:300% 300%;animation:flow 18s ease infinite}
+@keyframes flow{50%{background-position:100% 50%}}
+main{max-width:1080px;margin:auto;display:grid;grid-template-columns:1fr 300px;gap:24px;align-items:start}
+h1{grid-column:1/-1;margin:0;font-size:clamp(1.7rem,4vw,2.6rem)}
+fieldset{border:1px solid #ffffff2e;background:#ffffff12;border-radius:18px;margin:0 0 18px;padding:18px;
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+legend{font-weight:600;padding:0 8px}
+label{display:flex;flex-direction:column;justify-content:space-between;gap:6px;font-size:.8rem}
+input,select{font:inherit;font-size:.95rem;padding:10px;border-radius:10px;border:2px solid transparent;background:#fff;color:#14183a}
+input:focus,select:focus{outline:0;border-color:#5ef2d0}
+button{font:inherit;font-weight:700;width:100%;padding:15px;border:0;border-radius:14px;cursor:pointer;color:#08243a;
+ background:linear-gradient(90deg,#5ef2d0,#8fb8ff);transition:transform .2s}
+button:hover{transform:translateY(-3px)} button:disabled{opacity:.6;cursor:wait}
+aside{position:sticky;top:24px;text-align:center;background:#ffffff14;border-radius:22px;padding:24px}
+svg{width:100%;max-width:220px;transform:rotate(-90deg)}
+circle{fill:none;stroke-width:12}
+#arc{stroke:#5ef2d0;stroke-linecap:round;stroke-dasharray:314;stroke-dashoffset:314;transition:stroke-dashoffset 1.2s cubic-bezier(.2,.8,.2,1),stroke .6s}
+#pct{font-size:2.4rem;font-weight:700}
+@media(max-width:760px){main{grid-template-columns:1fr}aside{position:static}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>XGBoost predictor</h1>
+<form id="form">
+{% for title, fields in groups.items() %}
+<fieldset><legend>{{ title }}</legend>
+{% for name, text, start in fields %}
+<label>{{ text }}
+{% if start == "yesno" %}<select name="{{ name }}"><option value="1">Yes</option><option value="0">No</option></select>
+{% else %}<input name="{{ name }}" type="number" step="any" min="0" value="{{ start }}" required>{% endif %}
+</label>
+{% endfor %}
+</fieldset>
+{% endfor %}
+<button id="btn">Predict</button>
+</form>
+<aside aria-live="polite">
+<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" stroke="#ffffff22"/><circle id="arc" cx="60" cy="60" r="50"/></svg>
+<div id="pct">--</div>
+<p id="msg">Enter the details and select Predict.</p>
+</aside>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  $("btn").disabled = true;
+  $("btn").textContent = "Predicting…";
+  try {
+    const res = await fetch("/predict", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify(Object.fromEntries(new FormData(e.target)))});
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error);
+    const p = out.probability;
+    $("arc").style.strokeDashoffset = 314 - 314 * p / 100;
+    $("arc").style.stroke = p >= 50 ? "#ffb454" : "#5ef2d0";
+    $("msg").textContent = "Predicted: " + out.label + " (chance of class 1 shown above)";
+    const t0 = performance.now();
+    requestAnimationFrame(function count(t){
+      const k = Math.min(Math.max((t - t0) / 1200, 0), 1);
+      $("pct").textContent = (p * k).toFixed(1) + "%";
+      if (k < 1) requestAnimationFrame(count);
+    });
+    if (innerWidth <= 760) document.querySelector("aside").scrollIntoView({behavior:"smooth"});
+  } catch (err) {
+    $("msg").textContent = "Prediction failed. " + err.message;
+  }
+  $("btn").disabled = false;
+  $("btn").textContent = "Predict";
+};
+</script>
+</body>
+</html>
